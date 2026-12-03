@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>zlrahc.</title>
 <link rel="icon" href="assets/favicon.png">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&text=%EC%B2%A0%EC%88%98%E3%85%8A&display=swap" rel="stylesheet">
@@ -159,6 +160,7 @@ nav .wrap{display:flex;align-items:center;justify-content:space-between;gap:1rem
 [data-theme=light] .float-stage{filter:saturate(1.15) contrast(1.08);opacity:1;--fade:radial-gradient(ellipse 45% 48% at 50% 47%,#000 40%,transparent 95%)}
 .float-bob{position:absolute;inset:18%;transform-style:preserve-3d;animation:bob 7s ease-in-out infinite}
 .obj{position:relative;width:100%;height:100%;transform-style:preserve-3d;transform:rotateX(14deg) rotateY(32deg) rotateZ(-10deg);will-change:transform}
+.float-stage canvas{position:absolute;inset:0;width:100%;height:100%;animation:bob 7s ease-in-out infinite}
 .obj img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transform:translateZ(calc(var(--z) * -1px));filter:brightness(var(--b))}
 @keyframes bob{50%{transform:translateY(-22px) rotateZ(2deg)}}
 .about-spacer{min-height:520px}
@@ -331,6 +333,8 @@ const BASE = { x: 14, y: 32, z: -10 };          // resting tilt in degrees
 // heavy, "underwater" feel: soft spring + more-than-critical damping = slow, smooth, no wobble
 const K = 20, DAMP = 12, MAXV = 320, MAXP = 14; // stiffness, damping, max deg/s, max deg away from rest
 const ax = { x: { p: 0, v: 0 }, y: { p: 0, v: 0 }, z: { p: 0, v: 0 } };
+// CSS fallback pose; replaced by the WebGL model's pose once three.js loads
+let applyPose = () => { objEl.style.transform = `rotateX(${BASE.x + ax.x.p}deg) rotateY(${BASE.y + ax.y.p}deg) rotateZ(${BASE.z + ax.z.p}deg)`; };
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 let running = false, last = 0;
 const kick = (k, dv) => { if (calm.matches) return; ax[k].v = Math.max(-MAXV, Math.min(MAXV, ax[k].v + dv)); if (!running) { running = true; last = performance.now(); requestAnimationFrame(step); } };
@@ -342,9 +346,43 @@ function step(t) {
     a.p = Math.max(-MAXP, Math.min(MAXP, a.p + a.v * dt));
     energy += Math.abs(a.p) + Math.abs(a.v);
   }
-  objEl.style.transform = `rotateX(${BASE.x + ax.x.p}deg) rotateY(${BASE.y + ax.y.p}deg) rotateZ(${BASE.z + ax.z.p}deg)`;
+  applyPose();
   if (energy > 0.02) requestAnimationFrame(step); else running = false;
 }
+// real 3D mark: the logo outline (traced from logo-mark.webp, width 2, y up) extruded with a
+// bevelled edge and lit as polished red metal. Falls back to the CSS image stack on any failure.
+const LOGO_OUTLINE = [[-0.3167,0.8867],[0.1867,0.8867],[0.2433,0.87],[0.2833,0.8367],[0.3067,0.79],[0.31,0.7767],[0.3133,0.6133],[0.3167,0.61],[0.93,0.61],[0.9333,0.6067],[0.93,0.6033],[0.9333,0.6],[0.9333,0.14],[0.93,0.1367],[0.9333,0.1333],[0.93,0.13],[0.3167,0.13],[0.3133,0.1267],[0.3167,0.0633],[0.3267,0.01],[0.3533,-0.0667],[0.3833,-0.12],[0.4033,-0.1467],[0.4767,-0.22],[0.5633,-0.2767],[0.66,-0.32],[0.73,-0.3433],[0.8333,-0.37],[0.9967,-0.4],[0.8067,-0.8833],[0.7867,-0.8833],[0.6867,-0.8633],[0.53,-0.8233],[0.4067,-0.78],[0.2933,-0.7267],[0.1967,-0.6667],[0.1367,-0.62],[0.06,-0.5467],[0.0,-0.47],[-0.0067,-0.4733],[-0.0433,-0.5233],[-0.13,-0.61],[-0.1933,-0.66],[-0.3,-0.7267],[-0.4133,-0.78],[-0.5367,-0.8233],[-0.6767,-0.86],[-0.7933,-0.8833],[-0.8167,-0.8833],[-0.82,-0.88],[-0.8233,-0.8633],[-1.0,-0.4],[-0.8233,-0.3667],[-0.6833,-0.3267],[-0.6167,-0.3],[-0.5567,-0.27],[-0.4933,-0.23],[-0.4233,-0.1667],[-0.3967,-0.1333],[-0.3567,-0.0667],[-0.3267,0.02],[-0.3233,0.0533],[-0.32,0.0567],[-0.32,0.0833],[-0.3167,0.0867],[-0.3167,0.1267],[-0.32,0.13],[-0.9367,0.13],[-0.9367,0.61],[-0.32,0.61],[-0.3167,0.6133]];
+(async () => {
+  const THREE = await import("three");
+  const { RoomEnvironment } = await import("three/addons/environments/RoomEnvironment.js");
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.1;
+  const scene = new THREE.Scene();
+  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+  // the mark fills the middle 64% of the padded stage, like the CSS version
+  const camera = new THREE.PerspectiveCamera(30, 2000 / 1769, 0.1, 50);
+  camera.position.z = 5.2;
+  const shape = new THREE.Shape(LOGO_OUTLINE.map(([x, y]) => new THREE.Vector2(x, y)));
+  const depth = 0.3;
+  const geo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelThickness: 0.05, bevelSize: 0.035, bevelSegments: 5 });
+  geo.translate(0, 0, -depth / 2);
+  const mesh = new THREE.Mesh(geo, new THREE.MeshPhysicalMaterial({ color: 0xa3121a, metalness: 0.85, roughness: 0.28, clearcoat: 0.7, clearcoatRoughness: 0.15 }));
+  mesh.rotation.order = "XYZ";
+  scene.add(mesh);
+  const key = new THREE.DirectionalLight(0xffffff, 1.6); key.position.set(-3, 4, 5); scene.add(key);
+  const rim = new THREE.DirectionalLight(0xff3040, 2.2); rim.position.set(4, -1, -3); scene.add(rim);
+  const render = () => renderer.render(scene, camera);
+  const fit = () => { const r = stageEl.getBoundingClientRect(); if (r.width) { renderer.setSize(r.width, r.height, false); render(); } };
+  new ResizeObserver(fit).observe(stageEl);
+  stageEl.appendChild(renderer.domElement);
+  document.querySelector(".float-bob").hidden = true;
+  const rad = THREE.MathUtils.degToRad;
+  // CSS and three.js disagree on the X and Z axis directions (CSS y points down), hence the signs
+  applyPose = () => { mesh.rotation.set(-rad(BASE.x + ax.x.p), rad(BASE.y + ax.y.p), -rad(BASE.z + ax.z.p)); render(); };
+  applyPose(); fit();
+})().catch(err => console.warn("3D logo unavailable, using image fallback:", err));
 // scroll: speed of scrolling tips the mark over; position gives a slow parallax drift
 let lastY = scrollY;
 addEventListener("scroll", () => {
