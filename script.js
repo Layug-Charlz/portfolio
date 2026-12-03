@@ -58,6 +58,7 @@ const ax = {
 };
 
 // CSS fallback pose; replaced by the WebGL model's pose once three.js loads
+let logoTheme = () => {};
 let applyPose = () => {
   objEl.style.transform = `rotateX(${BASE.x + ax.x.p}deg) rotateY(${BASE.y + ax.y.p}deg) rotateZ(${BASE.z + ax.z.p}deg)`;
 };
@@ -125,7 +126,20 @@ const LOGO_OUTLINE = [
   renderer.toneMappingExposure = 1.1;
 
   const scene = new THREE.Scene();
-  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  // dark mode: same studio, but a black floor so down-facing faces stop reflecting a bright ground
+  const room = new RoomEnvironment();
+  const floorMat = new THREE.MeshBasicMaterial({ color: 0, side: THREE.DoubleSide, transparent: true, depthWrite: false });
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), floorMat);
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.y = -0.5;
+  room.add(floor);
+  let envRT;
+  const bakeEnv = () => {
+    envRT?.dispose();
+    envRT = pmrem.fromScene(room, 0.04);
+    scene.environment = envRT.texture;
+  };
 
   // the mark fills the middle 64% of the padded stage, like the CSS version
   const camera = new THREE.PerspectiveCamera(30, 2000 / 1769, 0.1, 50);
@@ -182,6 +196,24 @@ const LOGO_OUTLINE = [
     mesh.rotation.set(-rad(BASE.x + ax.x.p), rad(BASE.y + ax.y.p), -rad(BASE.z + ax.z.p));
     render();
   };
+
+  // fade the floor in/out over the page's .4s theme transition, re-baking the env each frame
+  let themeAnim;
+  logoTheme = (instant) => {
+    const from = floorMat.opacity, to = document.documentElement.dataset.theme === "dark" ? 1 : 0;
+    const t0 = performance.now();
+    cancelAnimationFrame(themeAnim);
+    const step = now => {
+      const k = instant ? 1 : Math.min((now - t0) / 400, 1);
+      floorMat.opacity = from + (to - from) * k * k * (3 - 2 * k);
+      bakeEnv();
+      render();
+      if (k < 1) themeAnim = requestAnimationFrame(step);
+    };
+    step(t0);
+  };
+  floorMat.opacity = 0;
+  logoTheme(true);
 
   applyPose();
   fit();
@@ -537,6 +569,7 @@ const setTheme = t => {
   document.documentElement.dataset.theme = t;
   $("theme").setAttribute("aria-label", t === "dark" ? "Switch to light theme" : "Switch to dark theme");
   localStorage.theme = t;
+  logoTheme();
 };
 
 setTheme(localStorage.theme || "dark");

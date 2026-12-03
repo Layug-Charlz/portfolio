@@ -27,8 +27,9 @@
   --accent: #b01217;
   --accent2: #d4161c;
   --hero-top: #f6f1f1;
-  --hero-mid: #f5dcdd;
-  --hero-glow: #ec8f93;
+  /* translucent accent instead of solid pinks: solid tints over the warm grey bg read as muddy */
+  --hero-mid: rgba(212, 22, 28, .07);
+  --hero-glow: rgba(212, 22, 28, .3);
   --hero-text: #140405;
   --hero-sub: #4a3436;
 }
@@ -437,20 +438,27 @@ nav .wrap {
   aspect-ratio: 2000/1769;
   translate: 0 calc(-50% + var(--sy, 0px));
   perspective: 1100px;
-  filter: brightness(.7);
+  /* rich red in both themes */
+  filter: saturate(1.15) contrast(1.08);
   pointer-events: none;
   /* fades the mark into the background: solid near its centre, dissolving toward the edges */
-  --fade: radial-gradient(ellipse 45% 48% at 50% 47%, #000 45%, transparent 95%);
+  --fw: 45%; --fh: 48%; --fs: 45%; --fe: 95%;
+  --fade: radial-gradient(ellipse var(--fw) var(--fh) at 50% 47%, #000 var(--fs), transparent var(--fe));
   -webkit-mask: var(--fade);
   mask: var(--fade);
+  transition: opacity .4s, --fw .4s, --fh .4s, --fs .4s, --fe .4s;
 }
 
-/* light mode: keep the red rich (no dimming), only the soft edge fade blends it into the page */
+/* light mode: a softer, wider edge fade */
 [data-theme=light] .float-stage {
-  filter: saturate(1.15) contrast(1.08);
-  opacity: 1;
-  --fade: radial-gradient(ellipse 45% 48% at 50% 47%, #000 40%, transparent 95%);
+  --fw: 50%; --fh: 52%; --fs: 55%; --fe: 100%;
 }
+
+/* registered so the mask gradient's stops can animate between themes */
+@property --fw { syntax: "<percentage>"; inherits: false; initial-value: 45%; }
+@property --fh { syntax: "<percentage>"; inherits: false; initial-value: 48%; }
+@property --fs { syntax: "<percentage>"; inherits: false; initial-value: 45%; }
+@property --fe { syntax: "<percentage>"; inherits: false; initial-value: 95%; }
 
 .float-bob {
   position: absolute;
